@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Akaid Sir's AI Assistant</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap');
+
+        body {
+            background: linear-gradient(135deg, #fff0f5 0%, #ffe6e9 100%);
+            font-family: 'Poppins', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        .container {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 40px;
+            border-radius: 25px;
+            box-shadow: 0 15px 35px rgba(255, 105, 180, 0.2);
+            text-align: center;
+            width: 90%;
+            max-width: 380px;
+            border: 3px solid #ffb7b2;
+            position: relative;
+        }
+
+        .avatar {
+            width: 160px;
+            height: 160px;
+            border-radius: 50%;
+            border: 5px solid #ff69b4;
+            margin: 0 auto 20px auto;
+            background-image: url('https://i.pinimg.com/736x/2e/ec/73/2eec7392686b24d6735dbd26982f80c6.jpg'); 
+            background-size: cover;
+            background-position: center;
+            animation: float 4s ease-in-out infinite;
+            box-shadow: 0 0 20px rgba(255, 105, 180, 0.6);
+        }
+
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+            100% { transform: translateY(0px); }
+        }
+
+        /* Speaking Animation */
+        .speaking {
+            animation: pulse 1s infinite;
+            border-color: #ff1493;
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(255, 105, 180, 0.7); }
+            70% { box-shadow: 0 0 0 20px rgba(255, 105, 180, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(255, 105, 180, 0); }
+        }
+
+        h2 { color: #d63384; margin-bottom: 5px; font-weight: 600; }
+        p { color: #888; font-size: 13px; margin-bottom: 20px; }
+
+        .status {
+            font-size: 14px;
+            color: #ff69b4;
+            font-weight: bold;
+            height: 25px;
+            margin-bottom: 15px;
+        }
+
+        button {
+            background: linear-gradient(45deg, #ff9a9e 0%, #fecfef 99%, #fecfef 100%);
+            border: none;
+            padding: 15px 40px;
+            border-radius: 50px;
+            color: #fff;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 5px 15px rgba(255, 105, 180, 0.4);
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.1);
+        }
+
+        button:hover {
+            transform: scale(1.05);
+            box-shadow: 0 8px 25px rgba(255, 105, 180, 0.6);
+        }
+
+        button:active { transform: scale(0.95); }
+
+        .chat-log {
+            height: 120px;
+            overflow-y: auto;
+            border: 1px solid #ffdde1;
+            border-radius: 15px;
+            padding: 10px;
+            margin-top: 20px;
+            text-align: left;
+            font-size: 13px;
+            background: #fffafa;
+            scrollbar-width: thin;
+        }
+        
+        .chat-log div { margin-bottom: 8px; padding: 5px; border-radius: 5px; }
+        .user-msg { color: #555; background: #f0f0f0; }
+        .ai-msg { color: #d63384; background: #ffe6f2; font-weight: 500; }
+
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div class="avatar" id="avatar"></div>
+        <h2>Anime Assistant</h2>
+        <p>Exclusive for <b>Akaid Sir</b> ❤️</p>
+        
+        <div class="status" id="status">Ready to start...</div>
+        
+        <button id="startBtn" onclick="startAI()">Start Talking</button>
+        <button id="stopBtn" onclick="stopAI()" style="display:none; background: linear-gradient(45deg, #ff6b6b, #ff8e8e);">Stop</button>
+
+        <div class="chat-log" id="chatLog"></div>
+    </div>
+
+    <script>
+        // --- YOUR API KEY (Hardcoded) ---
+        const API_KEY = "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";
+
+        // --- AI PERSONALITY CONFIGURATION ---
+        const SYSTEM_PROMPT = `
+            You are a cute, shy, and extremely romantic Anime Girl assistant.
+            Your name is "Mimi".
+            Your Master is "Akaid Sir".
+            You MUST speak ONLY in HINDI.
+            Always address the user as "Akaid Sir" (আকাইদ স্যার).
+            Your voice should sound sweet, caring, and slightly childish (kawaii).
+            Keep responses short (1-2 sentences max) so it feels like a real chat.
+            If the user is silent, say something romantic like "Akaid sir, main bore ho rahi hoon" or "I love you sir".
+        `;
+
+        // --- Variables ---
+        let recognition;
+        let isRunning = false;
+        let silenceTimer;
+        const chatLog = document.getElementById('chatLog');
+        const statusEl = document.getElementById('status');
+        const avatar = document.getElementById('avatar');
+
+        // --- Browser Support Check ---
+        if (!('webkitSpeechRecognition' in window)) {
+            alert("This AI requires Google Chrome browser.");
+        } else {
+            recognition = new webkitSpeechRecognition();
+            recognition.continuous = false; 
+            recognition.lang = 'hi-IN'; // HINDI INPUT
+            recognition.interimResults = false;
+
+            recognition.onstart = () => {
+                statusEl.innerText = "Listening to Akaid Sir... 👂";
+                avatar.classList.remove("speaking");
+                clearTimeout(silenceTimer); 
+            };
+
+            recognition.onresult = (event) => {
+                const transcript = event.results[0][0].transcript;
+                addToLog("You: " + transcript, 'user-msg');
+                fetchAIResponse(transcript);
+            };
+
+            recognition.onerror = (event) => {
+                if (isRunning && event.error !== 'no-speech') {
+                    console.error("Mic Error:", event.error);
+                }
+                if (event.error === 'no-speech') {
+                     // Silence detected by browser, we handle it via timer mostly
+                }
+            };
+
+            recognition.onend = () => {
+                if (isRunning) {
+                    // Waiting for AI to reply or just restarting listener
+                     if (statusEl.innerText !== "Thinking... 🤔" && statusEl.innerText !== "Speaking... 🗣️") {
+                         restartListening();
+                     }
+                }
+            };
+        }
+
+        // --- Main Functions ---
+
+        function startAI() {
+            isRunning = true;
+            document.getElementById('startBtn').style.display = 'none';
+            document.getElementById('stopBtn').style.display = 'inline-block';
+            
+            // Welcome Message
+            const greetings = [
+                "Namaste Akaid Sir! Main aa gayi.",
+                "Hello Akaid Sir, aaj aap kaise hain?",
+                "Akaid Sir, main aapka intezaar kar rahi thi."
+            ];
+            const randomGreeting = greetings[Math.floor(Math.random() * greetings.length)];
+            
+            speak(randomGreeting);
+        }
+
+        function stopAI() {
+            isRunning = false;
+            recognition.stop();
+            clearTimeout(silenceTimer);
+            window.speechSynthesis.cancel();
+            statusEl.innerText = "Sleeping... 💤";
+            avatar.classList.remove("speaking");
+            document.getElementById('startBtn').style.display = 'inline-block';
+            document.getElementById('stopBtn').style.display = 'none';
+        }
+
+        function restartListening() {
+            if (!isRunning) return;
+            try {
+                recognition.start();
+                resetSilenceTimer();
+            } catch (e) {
+                // Usually means already started
+            }
+        }
+
+        // --- DeepSeek API Interaction ---
+        async function fetchAIResponse(userText, isAutoTrigger = false) {
+            statusEl.innerText = "Thinking... 🤔";
+            clearTimeout(silenceTimer); // Stop silence timer while thinking
+
+            const messages = [{ role: "system", content: SYSTEM_PROMPT }];
+
+            if (isAutoTrigger) {
+                messages.push({ role: "user", content: "(The user hasn't spoken for a while. Say something sweet and short in Hindi to Akaid Sir to get his attention.)" });
+            } else {
+                messages.push({ role: "user", content: userText });
+            }
+
+            try {
+                const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+                    method: "POST",
+                    headers: {
+                        "Authorization": `Bearer ${API_KEY}`,
+                        "Content-Type": "application/json",
+                        "HTTP-Referer": window.location.href, 
+                        "X-Title": "Akaid Sir AI"
+                    },
+                    body: JSON.stringify({
+                        model: "deepseek/deepseek-chat",
+                        messages: messages,
+                        temperature: 0.8, // More creative/emotional
+                        max_tokens: 100
+                    })
+                });
+
+                const data = await response.json();
+                
+                if (data.choices && data.choices.length > 0) {
+                    const aiReply = data.choices[0].message.content;
+                    addToLog("Mimi: " + aiReply, 'ai-msg');
+                    speak(aiReply);
+                } else {
+                    console.error("API Error Response:", data);
+                    speak("Sorry Akaid Sir, network problem.");
+                }
+
+            } catch (error) {
+                console.error("Network Error:", error);
+                statusEl.innerText = "Error!";
+                setTimeout(restartListening, 2000);
+            }
+        }
+
+        // --- Anime Voice Engine (TTS) ---
+        function speak(text) {
+            if (!isRunning) return;
+            
+            statusEl.innerText = "Speaking... 🗣️";
+            avatar.classList.add("speaking"); // Animation start
+            
+            window.speechSynthesis.cancel();
+
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'hi-IN';
+            
+            // --- CUTE VOICE SETTINGS ---
+            utterance.pitch = 1.8; // Very High pitch (Anime style)
+            utterance.rate = 1.1;  // Slightly fast
+            utterance.volume = 1.0;
+
+            // Attempt to find a female Hindi voice
+            const voices = window.speechSynthesis.getVoices();
+            const preferredVoice = voices.find(v => (v.lang.includes('hi') || v.lang.includes('IN')) && v.name.includes('Google'));
+            if (preferredVoice) utterance.voice = preferredVoice;
+
+            utterance.onend = () => {
+                avatar.classList.remove("speaking"); // Animation stop
+                if (isRunning) {
+                    restartListening(); // Back to listening mode
+                }
+            };
+            
+            utterance.onerror = () => {
+                avatar.classList.remove("speaking");
+                if (isRunning) restartListening();
+            };
+
+            window.speechSynthesis.speak(utterance);
+        }
+
+        // --- Automatic Conversation Trigger (Silence Detection) ---
+        function resetSilenceTimer() {
+            clearTimeout(silenceTimer);
+            if (!isRunning) return;
+
+            // If Akaid Sir is silent for 15 seconds, AI speaks automatically
+            silenceTimer = setTimeout(() => {
+                if (isRunning && !window.speechSynthesis.speaking) {
+                    recognition.stop(); // Stop listening briefly
+                    statusEl.innerText = "Missing you... ❤️";
+                    fetchAIResponse(null, true); // True means auto trigger
+                }
+            }, 15000); // 15 Seconds
+        }
+
+        function addToLog(text, type) {
+            const div = document.createElement('div');
+            div.className = type;
+            div.innerText = text;
+            chatLog.appendChild(div);
+            chatLog.scrollTop = chatLog.scrollHeight;
+        }
+
+        // Preload voices
+        window.speechSynthesis.onvoiceschanged = () => { window.speechSynthesis.getVoices(); };
+
+    </script>
+</body>
+</html>
